@@ -267,7 +267,6 @@ function pintar() {
   pintarNav();
   pintarCabecera();
   pintarLive();
-  pintarProgreso();
 
   $("#aviso").innerHTML = error
     ? `<div class="error"><strong>No se pudieron cargar tus datos</strong><code>${esc(error)}</code></div>`
@@ -336,16 +335,7 @@ function pintarLive() {
   const txt = $("#live-txt");
   if (!dot) return;
   dot.className = "dot " + (error ? "err" : cargando ? "load" : "");
-  txt.textContent = error ? "Sin conexión" : cargando ? "Conectando…" : realtimeActivo ? "En vivo · tiempo real" : "En vivo · Supabase";
-}
-
-function pintarProgreso() {
-  const total = datos.tareas.length;
-  const hechas = datos.tareas.filter((t) => t.estado === "entregada").length;
-  const pct = total ? Math.round((hechas / total) * 100) : 0;
-  $("#mp-pct").textContent = pct + "%";
-  $("#mp-bar").style.width = pct + "%";
-  $("#mp-txt").textContent = `${hechas} de ${total} tareas entregadas`;
+  txt.textContent = error ? "Sin conexión" : cargando ? "Conectando…" : realtimeActivo ? "En vivo" : "Supabase";
 }
 
 /* ---------------- Hoy ---------------- */
@@ -393,10 +383,10 @@ function pintarHoy() {
     </section>
 
     <section class="kpis">
-      ${kpi("tareas", "Pendientes", pendientes.length, "tareas por entregar", "#eef2ff", "#4f46e5", "")}
-      ${kpi("alerta", "Atrasadas", atrasadas.length, "requieren atención", "#fee2e2", "#b91c1c", atrasadas.length ? "warn" : "")}
-      ${kpi("promedio", "Promedio", fmtNota(prom), "según tus exámenes", "#ecfdf5", "#047857", prom !== null ? "ok" : "")}
-      ${kpi("calendario", "Próximo examen", proximosEx.length ? fechaCorta(proximosEx[0].fecha) : "—", proximosEx.length ? proximosEx[0].titulo : "sin exámenes próximos", "#fffbeb", "#b45309", "")}
+      ${kpi("tareas", "Pendientes", pendientes.length, "tareas por entregar", "#efe9ff", "#6d28d9", "")}
+      ${kpi("alerta", "Atrasadas", atrasadas.length, "requieren atención", "#fde3e3", "#b91c1c", atrasadas.length ? "warn" : "")}
+      ${kpi("promedio", "Promedio", fmtNota(prom), "según tus exámenes", "#e2f8ef", "#047857", prom !== null ? "ok" : "")}
+      ${kpi("calendario", "Próximo examen", proximosEx.length ? fechaCorta(proximosEx[0].fecha) : "—", proximosEx.length ? proximosEx[0].titulo : "sin exámenes próximos", "#fff2d6", "#b45309", "")}
     </section>
 
     <section class="grid-2">
@@ -445,9 +435,9 @@ function pintarHoy() {
 
 function kpi(icono, etiqueta, valor, pista, bg, fg, clase = "") {
   return `
-    <article class="kpi ${clase}">
+    <article class="kpi ${clase}" style="--kpi-bg:${bg};--kpi-fg:${fg}">
       <div class="kpi-top">
-        <span class="chip" style="--chip-bg:${bg};--chip-fg:${fg}">${svg(ICO[icono])}</span>
+        <span class="chip">${svg(ICO[icono])}</span>
         <span class="lbl">${esc(etiqueta)}</span>
       </div>
       <div class="val">${typeof valor === "number" ? valor : valor}</div>
@@ -918,19 +908,20 @@ async function arrancarAuth() {
 
 function arteLogin() {
   return `
-    <svg viewBox="0 0 260 200" fill="none">
-      <g opacity=".95">
-        <rect x="70" y="70" width="120" height="110" rx="8" stroke="rgba(255,255,255,.35)" stroke-width="2"/>
-        <path d="M70 100h120M70 130h120M70 160h120" stroke="rgba(255,255,255,.16)" stroke-width="1.6"/>
-        <path d="M100 70v110M140 70v110" stroke="rgba(255,255,255,.16)" stroke-width="1.6"/>
-        <path d="M40 70h180" stroke="#a3e635" stroke-width="2.4" stroke-linecap="round"/>
-        <path d="M40 70 62 48h136l22 22" stroke="#a3e635" stroke-width="2.4" stroke-linejoin="round"/>
-        <path d="M150 70v26" stroke="#a3e635" stroke-width="2.4"/>
-        <rect x="138" y="96" width="24" height="18" rx="3" stroke="#d9f99d" stroke-width="2"/>
-        <path d="M30 180h200" stroke="rgba(255,255,255,.28)" stroke-width="2" stroke-linecap="round"/>
-        <circle cx="196" cy="52" r="14" stroke="#a3e635" stroke-width="2"/>
-        <path d="M190 52h12M196 46v12" stroke="#a3e635" stroke-width="2" stroke-linecap="round"/>
+    <svg viewBox="0 0 320 240" fill="none">
+      <rect x="72" y="58" width="158" height="132" rx="16" fill="#fffaf3" stroke="#e6cdbb" stroke-width="2"/>
+      <path d="M72 96h158" stroke="#e6cdbb" stroke-width="2"/>
+      <path d="M106 96v94" stroke="#eddbcd" stroke-width="2"/>
+      <path d="M126 128h84M126 150h68M126 172h76" stroke="#e9d6c7" stroke-width="3" stroke-linecap="round"/>
+      <rect x="84" y="70" width="10" height="10" rx="3" fill="#f97362"/>
+      <g transform="rotate(32 70 208)">
+        <rect x="26" y="196" width="122" height="16" rx="8" fill="#8b5cf6"/>
+        <path d="M148 196l20 8-20 8z" fill="#e5d4ff"/>
+        <rect x="26" y="196" width="16" height="16" rx="6" fill="#f97362"/>
       </g>
+      <path d="M252 54l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z" fill="#a3e635" opacity=".8"/>
+      <circle cx="256" cy="158" r="19" stroke="#f59e0b" stroke-width="2"/>
+      <path d="M247 158h18M256 149v18" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
     </svg>`;
 }
 
