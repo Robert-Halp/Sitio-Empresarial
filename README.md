@@ -227,6 +227,34 @@ npx serve .          # o abre index.html directamente en el navegador
 
 **Seguridad:** la anon key es pública por diseño y RLS impide leer los mensajes. Pero el insert es abierto, así que conviene añadir captcha o rate limiting antes de publicar el sitio.
 
+## Proyecto 2 · Mi Semestre
+
+Sistema académico personal, aislado del de la constructora: schema **`academico`**, sus propias
+tablas, su propio front y su propia cuenta. Cada fila lleva `user_id` y RLS obliga a que cada
+usuario vea **solo sus datos** (`user_id = auth.uid()`).
+
+| Tabla | Contenido |
+|---|---|
+| `materias` | nombre, profesor, salón, color, créditos |
+| `tareas` | materia, título, tipo, prioridad, fecha de entrega, estado |
+| `entregas` | qué tarea entregaste, fecha, comentario, archivo |
+| `examenes` | materia, fecha, calificación, temas |
+| `horario` | materia, día, hora inicio/fin, salón |
+
+**Front:** `semestre/` (HTML + CSS + JS, sin build), con login, panel “Hoy”, CRUD de tareas y
+materias, botón **Entregar**, horario semanal y actualización en tiempo real.
+
+**Migraciones:** `20261201204909_academico.sql` (schema, tablas, RLS, Realtime y datos de ejemplo).
+
+```powershell
+# desplegar Mi Semestre a producción
+cd semestre
+vercel deploy --prod --yes --project mi-semestre
+```
+
+La cuenta demo vive en Supabase Auth (`alumno@misemestre.app`). Las contraseñas se gestionan en
+*Authentication → Users*, nunca en el repositorio.
+
 ## Estructura
 
 ```
@@ -238,6 +266,10 @@ npx serve .          # o abre index.html directamente en el navegador
 ├── docs/               # dashboard publicado en GitHub Pages
 │   ├── index.html
 │   └── .nojekyll
+├── semestre/           # "Mi Semestre" (gestor académico, Vercel)
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
 ├── web/                # formulario de contacto (Vercel)
 └── supabase/
     ├── config.toml     # configuración del CLI
