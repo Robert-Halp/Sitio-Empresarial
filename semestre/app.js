@@ -25,6 +25,7 @@ const ICO = {
   editar: `<path d="M4 20h4l10-10-4-4L4 16v4z"/><path d="m14.5 5.5 4 4"/>`,
   borrar: `<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/><path d="M10 11v5M14 11v5"/>`,
   check: `<path d="M20 6 9 17l-5-5"/>`,
+  ver: `<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>`,
   refrescar: `<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>`
 };
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -37,6 +38,11 @@ const SECCIONES = {
   materias: { titulo: "Materias",  sub: "Tus clases de este semestre.",            eyebrow: "Catálogo",    icono: "materias" },
   examenes: { titulo: "Exámenes",  sub: "Fechas, temas y calificaciones.",        eyebrow: "Evaluación",  icono: "examenes" },
   horario:  { titulo: "Horario",   sub: "Tus clases de la semana.",               eyebrow: "Semana",      icono: "horario" }
+};
+
+const SECCIONES_PROFE = {
+  resumen:     { titulo: "Resumen",     sub: "Vista general de tus estudiantes.",        eyebrow: "Profesor", icono: "promedio" },
+  estudiantes: { titulo: "Estudiantes", sub: "Promedios, entregas y estado de cada uno.", eyebrow: "Grupo",    icono: "materias" }
 };
 
 const COLORES = [
@@ -99,7 +105,7 @@ const FORMULARIOS = {
 };
 
 /* ---------------- estado ---------------- */
-const datos = { materias: [], tareas: [], entregas: [], examenes: [], horario: [] };
+const datos = { perfiles: [], materias: [], tareas: [], entregas: [], examenes: [], horario: [] };
 let pestaña = "hoy";
 let filtroTareas = "todas";
 let cargando = true;
@@ -112,6 +118,8 @@ let animarEntrada = true;
 let timerRefresco = null;
 let toastPendiente = false;
 let ultimaAccionPropia = 0;
+let rol = "alumno";
+let miPerfil = null;
 
 let sb = null;
 let sesion = null;
@@ -183,6 +191,44 @@ function promedioMateria(id) {
 }
 const fmtNota = (n) => (n === null || n === undefined ? "—" : Number(n).toFixed(1));
 
+/* ---------------- roles y alumnos ---------------- */
+const secs = () => (rol === "profesor" ? SECCIONES_PROFE : SECCIONES);
+const perfilDe = (uid) => (datos.perfiles || []).find((p) => p.user_id === uid) || null;
+const alumnos = () => (datos.perfiles || []).filter((p) => p.rol === "alumno");
+
+function actualizarRol() {
+  const uid = sesion && sesion.user ? sesion.user.id : null;
+  miPerfil = perfilDe(uid);
+  const nuevo = miPerfil && miPerfil.rol === "profesor" ? "profesor" : "alumno";
+  if (nuevo !== rol) { rol = nuevo; navLista = false; }
+}
+
+function datosDe(uid) {
+  return {
+    materias: datos.materias.filter((m) => m.user_id === uid),
+    tareas: datos.tareas.filter((t) => t.user_id === uid),
+    examenes: datos.examenes.filter((e) => e.user_id === uid),
+    entregas: datos.entregas.filter((e) => e.user_id === uid)
+  };
+}
+
+function promedioAlumno(uid) {
+  const notas = datos.examenes
+    .filter((e) => e.user_id === uid && e.calificacion !== null && e.calificacion !== undefined)
+    .map((e) => Number(e.calificacion));
+  if (!notas.length) return null;
+  return notas.reduce((a, b) => a + b, 0) / notas.length;
+}
+
+function pendientesAlumno(uid) {
+  return datos.tareas.filter((t) => t.user_id === uid && t.estado === "pendiente").length;
+}
+
+function estadoAlumno(prom) {
+  if (prom === null || prom === undefined) return { txt: "Sin notas", cls: "b-pendiente" };
+  return prom >= 6 ? { txt: "Aprobado", cls: "b-entregada" } : { txt: "Reprobado", cls: "b-atrasada" };
+}
+
 /* ---------------- API ---------------- */
 function cabeceras(extra = {}) {
   const jwt = sesion && sesion.access_token ? sesion.access_token : CFG.key;
@@ -250,6 +296,10 @@ async function cargarTodo(esRefresco = false) {
   }
 
   cargando = false;
+  actualizarRol();
+  if (rol === "profesor" && !SECCIONES_PROFE[pestaña]) pestaña = "resumen";
+  if (rol === "alumno" && !SECCIONES[pestaña]) pestaña = "hoy";
+
   animarEntrada = !esRefresco;
   pintar();
   animarEntrada = false;
@@ -278,19 +328,25 @@ function pintar() {
   }
   if (error && !datos.materias.length) { $("#vista").innerHTML = ""; return; }
 
-  if (pestaña === "hoy") pintarHoy();
-  if (pestaña === "tareas") pintarTareas();
-  if (pestaña === "entregas") pintarEntregas();
-  if (pestaña === "materias") pintarMaterias();
-  if (pestaña === "examenes") pintarExamenes();
-  if (pestaña === "horario") pintarHorario();
+  if (rol === "profesor") {
+    if (pestaña === "estudiantes") pintarProfeEstudiantes();
+    else pintarProfeResumen();
+  } else {
+    if (pestaña === "hoy") pintarHoy();
+    if (pestaña === "tareas") pintarTareas();
+    if (pestaña === "entregas") pintarEntregas();
+    if (pestaña === "materias") pintarMaterias();
+    if (pestaña === "examenes") pintarExamenes();
+    if (pestaña === "horario") pintarHorario();
+  }
 
   bloquearBoton(false);
 }
 
 function pintarNav() {
+  const definicion = secs();
   if (!navLista) {
-    $("#nav").innerHTML = Object.entries(SECCIONES).map(([k, v]) => `
+    $("#nav").innerHTML = Object.entries(definicion).map(([k, v]) => `
       <button class="nav-item" data-tab="${k}" aria-current="false">
         ${svg(ICO[v.icono])}
         <span>${v.titulo}</span>
@@ -299,14 +355,16 @@ function pintarNav() {
     navLista = true;
   }
 
-  const conteos = {
-    hoy: null,
-    tareas: datos.tareas.filter((t) => t.estado === "pendiente").length,
-    entregas: datos.entregas.length,
-    materias: datos.materias.length,
-    examenes: datos.examenes.filter((e) => diasHasta(e.fecha) >= 0).length,
-    horario: datos.horario.length
-  };
+  const conteos = rol === "profesor"
+    ? { resumen: null, estudiantes: alumnos().length }
+    : {
+        hoy: null,
+        tareas: datos.tareas.filter((t) => t.estado === "pendiente").length,
+        entregas: datos.entregas.length,
+        materias: datos.materias.length,
+        examenes: datos.examenes.length,
+        horario: datos.horario.length
+      };
 
   document.querySelectorAll(".nav-item").forEach((btn) => {
     const k = btn.dataset.tab;
@@ -321,10 +379,10 @@ function pintarNav() {
 }
 
 function pintarCabecera() {
-  const s = SECCIONES[pestaña];
+  const s = secs()[pestaña] || secs().resumen || SECCIONES.hoy;
   $("#eyebrow").textContent = s.eyebrow;
   $("#page-title").textContent = s.titulo;
-  $("#page-sub").textContent = pestaña === "hoy" ? fechaLarga(hoyISO()) : s.sub;
+  $("#page-sub").textContent = (rol === "alumno" && pestaña === "hoy") ? fechaLarga(hoyISO()) : s.sub;
   $("#updated").textContent = actualizado
     ? "Actualizado " + actualizado.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })
     : "";
@@ -340,7 +398,7 @@ function pintarLive() {
 
 /* ---------------- Hoy ---------------- */
 function pintarHoy() {
-  const nombre = (sesion?.user?.user_metadata?.nombre) || "estudiante";
+  const nombre = (miPerfil && miPerfil.nombre) || (sesion?.user?.user_metadata?.nombre) || "estudiante";
   const saludo = new Date().getHours() < 12 ? "Buenos días" : new Date().getHours() < 19 ? "Buenas tardes" : "Buenas noches";
 
   const pendientes = datos.tareas.filter((t) => t.estado === "pendiente");
@@ -619,6 +677,169 @@ function pintarHorario() {
     </div>`;
 }
 
+/* ---------------- vistas del profesor ---------------- */
+function pintarProfeResumen() {
+  const al = alumnos();
+  const filas = al.map((a) => ({ a, prom: promedioAlumno(a.user_id), pend: pendientesAlumno(a.user_id) }));
+  const conNota = filas.filter((f) => f.prom !== null);
+  const promGeneral = conNota.length ? conNota.reduce((s, f) => s + f.prom, 0) / conNota.length : null;
+  const reprobados = filas.filter((f) => f.prom !== null && f.prom < 6);
+  const aprobados = filas.filter((f) => f.prom !== null && f.prom >= 6);
+  const pendientes = datos.tareas.filter((t) => t.estado === "pendiente").length;
+  const pct = al.length ? Math.round((aprobados.length / al.length) * 100) : 0;
+  const R = 54, C = 2 * Math.PI * R;
+  const ordenados = [...filas].sort((a, b) => (b.prom ?? -1) - (a.prom ?? -1));
+  const max = Math.max(1, ...filas.map((f) => f.prom || 0));
+  const enRiesgo = [...reprobados].sort((a, b) => a.prom - b.prom);
+  const ultimas = [...datos.entregas]
+    .sort((a, b) => String(b.fecha_entrega).localeCompare(String(a.fecha_entrega)))
+    .slice(0, 5);
+
+  const nombre = (miPerfil && miPerfil.nombre) || "profesor";
+
+  $("#vista").innerHTML = `
+    <section class="hero">
+      <div>
+        <span class="hero-badge"><span class="dot-mini"></span> ${esc(nombreDia())} · ${esc(fechaCorta(hoyISO()))}</span>
+        <h2>Hola, ${esc(nombre)}.</h2>
+        <p><strong>${al.length} estudiantes</strong> en tu grupo. ${reprobados.length ? `Hay <strong>${reprobados.length} reprobado${reprobados.length === 1 ? "" : "s"}</strong> que necesitan apoyo.` : "Todos van aprobando."} ${pendientes} entregas pendientes en total.</p>
+      </div>
+      <div class="ring" aria-label="Porcentaje de aprobados">
+        <svg viewBox="0 0 132 132">
+          <circle class="bg" cx="66" cy="66" r="${R}"/>
+          <circle class="fg" cx="66" cy="66" r="${R}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct / 100)}" style="stroke:var(--mint)"/>
+        </svg>
+        <div class="ring-center"><b>${pct}%</b><span>aprobados</span></div>
+      </div>
+    </section>
+
+    <section class="kpis">
+      ${kpi("materias", "Estudiantes", al.length, "en tu grupo", "#efe9ff", "#6d28d9", "")}
+      ${kpi("promedio", "Promedio general", fmtNota(promGeneral), "sobre 10", "#e2f8ef", "#047857", "")}
+      ${kpi("alerta", "Reprobados", reprobados.length, "promedio menor a 6", "#fde3e3", "#b91c1c", reprobados.length ? "warn" : "")}
+      ${kpi("tareas", "Entregas pendientes", pendientes, "de todo el grupo", "#fff2d6", "#b45309", "")}
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <div class="card-head"><h3>Promedio por estudiante</h3><span class="meta">${al.length} alumnos</span></div>
+        ${ordenados.map(({ a, prom }) => `
+          <div class="mbar">
+            <div class="mbar-top"><span>${esc(a.nombre)}</span><b>${fmtNota(prom)}</b></div>
+            <div class="track"><div class="fill" style="width:${prom !== null ? prom * 10 : 0}%;background:${prom !== null && prom < 6 ? "var(--bad)" : "var(--mint)"}"></div></div>
+          </div>`).join("") || `<p class="muted" style="font-size:12.5px">Aún no hay estudiantes.</p>`}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>En riesgo</h3><span class="meta">${enRiesgo.length}</span></div>
+        ${enRiesgo.map(({ a, prom, pend }) => `
+          <div class="task-row">
+            <span class="avatar" style="width:30px;height:30px;font-size:10px;background:var(--bad-soft);color:var(--bad)">${esc(iniciales(a.nombre))}</span>
+            <div class="tinfo"><b>${esc(a.nombre)}</b><small>${pend} pendiente${pend === 1 ? "" : "s"}</small></div>
+            <div class="tright"><span class="badge b-atrasada">${fmtNota(prom)}</span></div>
+          </div>`).join("") || `<p class="muted" style="font-size:12.5px">Nadie está reprobando. 🎉</p>`}
+      </div>
+    </section>
+
+    <div class="card">
+      <div class="card-head"><h3>Últimas entregas del grupo</h3><span class="meta">${ultimas.length}</span></div>
+      ${ultimas.map((e) => {
+        const t = datos.tareas.find((x) => x.id === e.tarea_id);
+        const p = perfilDe(e.user_id);
+        return `<div class="task-row">
+          <span class="mdot" style="background:var(--mint)"></span>
+          <div class="tinfo"><b>${esc(p ? p.nombre : "Alumno")}</b><small>${esc(t ? t.titulo : "Tarea eliminada")}</small></div>
+          <div class="tright"><span class="badge b-entregada">Entregada</span><br><small class="muted">${fechaCorta(e.fecha_entrega)}</small></div>
+        </div>`;
+      }).join("") || `<p class="muted" style="font-size:12.5px">Todavía no hay entregas.</p>`}
+    </div>`;
+}
+
+function pintarProfeEstudiantes() {
+  const filas = alumnos()
+    .map((a) => ({ a, prom: promedioAlumno(a.user_id), pend: pendientesAlumno(a.user_id), materias: datos.materias.filter((m) => m.user_id === a.user_id).length }))
+    .sort((x, y) => (y.prom ?? -1) - (x.prom ?? -1));
+
+  $("#vista").innerHTML = `
+    <div class="panel">
+      <div class="panel-head">
+        <div><strong style="font-size:13px">${filas.length} estudiantes</strong> <span class="muted" style="font-size:12px">· ordenados por promedio</span></div>
+        <span class="meta muted" style="font-size:11px">Solo lectura</span>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Estudiante</th><th>Materias</th><th>Promedio</th><th>Pendientes</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            ${filas.map(({ a, prom, pend, materias }) => {
+              const est = estadoAlumno(prom);
+              return `<tr class="${animarEntrada ? "row-in" : ""}">
+                <td><div style="display:flex;align-items:center;gap:10px;min-width:0">
+                  <span class="avatar" style="width:32px;height:32px;font-size:10.5px">${esc(iniciales(a.nombre))}</span>
+                  <span style="min-width:0"><b style="display:block;font-size:13px">${esc(a.nombre)}</b><small class="muted" style="font-size:10.5px">${esc(a.email || "")}</small></span>
+                </div></td>
+                <td>${materias}</td>
+                <td><b style="font-family:Fraunces,serif;font-size:16px;color:${prom !== null && prom < 6 ? "var(--bad)" : "var(--ink)"}">${fmtNota(prom)}</b></td>
+                <td>${pend}</td>
+                <td><span class="badge ${est.cls}">${est.txt}</span></td>
+                <td class="acciones"><button class="btn ghost" data-action="detalle" data-id="${esc(a.user_id)}" style="padding:6px 10px">${svg(ICO.ver)}<span>Ver</span></button></td>
+              </tr>`;
+            }).join("") || `<tr><td colspan="6"><div class="empty">No hay estudiantes todavía.</div></td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+function abrirDetalleAlumno(uid) {
+  const p = perfilDe(uid);
+  if (!p) return;
+
+  const d = datosDe(uid);
+  const prom = promedioAlumno(uid);
+  const est = estadoAlumno(prom);
+
+  const materias = d.materias.map((m) => {
+    const notas = d.examenes
+      .filter((e) => e.materia_id === m.id && e.calificacion !== null && e.calificacion !== undefined)
+      .map((e) => Number(e.calificacion));
+    const mp = notas.length ? notas.reduce((a, b) => a + b, 0) / notas.length : null;
+    return `<div class="detail-row"><span class="materia-cell"><i style="background:${esc(m.color)}"></i>${esc(m.nombre)}</span><b>${fmtNota(mp)}</b></div>`;
+  }).join("");
+
+  const tareas = d.tareas.map((t) => `
+    <div class="detail-row">
+      <span>${esc(t.titulo)}</span>
+      <span class="badge ${t.estado === "entregada" ? "b-entregada" : "b-pendiente"}">${humano(t.estado)}</span>
+    </div>`).join("");
+
+  formActual = { tipo: "detalle", fila: null };
+  $("#modal-title").textContent = p.nombre;
+  $("#modal-error").hidden = true;
+  $("#modal-fields").innerHTML = `
+    <div class="detail">
+      <div class="detail-head">
+        <span class="avatar" style="width:44px;height:44px;font-size:14px">${esc(iniciales(p.nombre))}</span>
+        <div style="flex:1;min-width:0"><b>${esc(p.nombre)}</b><small>${esc(p.email || "")}</small></div>
+        <span class="badge ${est.cls}">${est.txt}</span>
+      </div>
+      <div class="detail-cols">
+        <div>
+          <h4>Materias y promedio</h4>
+          ${materias || `<p class="muted" style="font-size:12px">Sin materias.</p>`}
+        </div>
+        <div>
+          <h4>Tareas</h4>
+          ${tareas || `<p class="muted" style="font-size:12px">Sin tareas.</p>`}
+        </div>
+      </div>
+    </div>`;
+
+  $("#modal-save").hidden = true;
+  $("#modal-cancel").textContent = "Cerrar";
+  $("#modal").hidden = false;
+  document.body.classList.add("modal-open");
+}
+
 /* ---------------- modal / formularios ---------------- */
 function opcionesDe(campo) {
   if (campo.fuente) {
@@ -685,6 +906,10 @@ function abrirEntrega(fila) {
 function cerrarModal() {
   $("#modal").hidden = true;
   document.body.classList.remove("modal-open");
+  const save = $("#modal-save");
+  if (save) save.hidden = false;
+  const cancel = $("#modal-cancel");
+  if (cancel) cancel.textContent = "Cancelar";
   formActual = null;
 }
 
@@ -701,6 +926,7 @@ function leerFormulario(cfg) {
 
 async function guardarFormulario(e) {
   e.preventDefault();
+  if (!formActual || formActual.tipo === "detalle") return;
   const form = e.target;
   if (!form.reportValidity()) return;
   const btn = $("#modal-save");
@@ -937,7 +1163,7 @@ function ir(nombre) {
 
 document.addEventListener("DOMContentLoaded", () => {
   const inicial = location.hash.slice(1);
-  if (SECCIONES[inicial]) pestaña = inicial;
+  if (SECCIONES[inicial] || SECCIONES_PROFE[inicial]) pestaña = inicial;
 
   $("#nav").addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-tab]");
@@ -955,6 +1181,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!btn) return;
     const { action, tipo, id } = btn.dataset;
 
+    if (action === "detalle") { abrirDetalleAlumno(id); return; }
     if (action === "nuevo") { abrirModal(tipo, null); return; }
     if (action === "editar") {
       const fila = (datos[tipo] || []).find((r) => r.id === id);
@@ -987,7 +1214,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   window.addEventListener("hashchange", () => {
     const h = location.hash.slice(1);
-    if (SECCIONES[h] && h !== pestaña) { pestaña = h; pintar(); }
+    if (secs()[h] && h !== pestaña) { pestaña = h; pintar(); }
   });
 
   mostrarLogin();

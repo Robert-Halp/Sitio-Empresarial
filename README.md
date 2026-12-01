@@ -244,7 +244,19 @@ usuario vea **solo sus datos** (`user_id = auth.uid()`).
 **Front:** `semestre/` (HTML + CSS + JS, sin build), con login, panel “Hoy”, CRUD de tareas y
 materias, botón **Entregar**, horario semanal y actualización en tiempo real.
 
-**Migraciones:** `20261201204909_academico.sql` (schema, tablas, RLS, Realtime y datos de ejemplo).
+**Roles:** cada fila lleva `user_id`; los alumnos ven y editan solo lo suyo y el **profesor**
+puede leer todo el grupo (función `academico.es_profesor()`), con un panel de promedios,
+reprobados y detalle por estudiante.
+
+**Cuentas demo:** 6 alumnos (`robert@`, `ana@`, `luis@`, `carla@`, `diego@`, `sofia@`
+`misemestre.app`) y `profesor@misemestre.app`. Las contraseñas se gestionan en
+*Authentication → Users*, nunca en el repositorio.
+
+**Contexto:** materias y ejemplos del INFOCAL (Programación I, Matemática para la Informática,
+Física, Inglés Técnico), con calificaciones de 0 a 10 y aprobado desde 6.0.
+
+**Migraciones:** `20261201204909_academico.sql` (schema, tablas, RLS, Realtime y datos) y
+`20261201211536_roles_estudiantes.sql` (perfiles, rol profesor y datos del grupo).
 
 ```powershell
 # desplegar Mi Semestre a producción
